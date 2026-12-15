@@ -251,7 +251,7 @@ export function buildModel(params, { texts = [] } = {}) {
       parts.push({ body: b.body, material: 'base', mesh: toMesh(base), zippedY: b.zippedY, printY: b.printY });
     }
     texts.forEach((t, i) => {
-      if (items[i] && !hits[i]) warnings.push(`「${t.label ?? i + 1}」が印字するパーツの範囲外です（位置 Y を確認）`);
+      if (items[i] && !hits[i]) warnings.push(`「${t.label ?? i + 1}」が名刺の範囲外です（位置を確認）`);
     });
 
     return { parts, volume, textVolume, textHits: hits, teeth: teethInfo, warnings };
