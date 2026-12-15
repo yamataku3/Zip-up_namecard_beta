@@ -1,4 +1,4 @@
-# Zip-up Print Namecard
+# Zip-up Print Namecard (beta)
 
 名刺サイズの 3D プリント用モデルをブラウザで生成するツールです。
 名刺を中央で 2 パーツ（A / B）に分け、ボール＆ソケット式のジッパー（Zip-up）でかみ合わせます。
