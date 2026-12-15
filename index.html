@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Namecard 3D Generator</title>
+<style>
+  :root {
+    --bg: #f4f4f2; --panel: #ffffff; --fg: #1d1d1b; --muted: #6b6b66;
+    --line: #deded9; --accent: #2f6fde; --warn: #b4441f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  body { display: flex; }
+  #panel { width: 310px; flex: none; background: var(--panel); border-right: 1px solid var(--line);
+    padding: 20px; overflow-y: auto; }
+  #view3d { flex: 1; position: relative; min-width: 0; }
+  #view3d canvas { display: block; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .sub { font-size: 12px; color: var(--muted); margin: 0 0 20px; }
+  fieldset { border: none; padding: 0; margin: 0 0 18px; }
+  legend { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  label { display: block; font-size: 13px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .row input[type=range] { flex: 1; }
+  .row input[type=number] { width: 72px; }
+  input[type=number], select { font: inherit; font-size: 13px; padding: 4px 6px;
+    border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+  select { width: 100%; margin-top: 4px; }
+  .unit { font-size: 12px; color: var(--muted); width: 22px; }
+  .zip-body.off { opacity: .4; pointer-events: none; }
+  textarea { font: inherit; font-size: 14px; width: 100%; margin-top: 4px; padding: 6px 8px; resize: vertical;
+    border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+  .inline { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 10px; }
+  .colors { display: flex; gap: 16px; }
+  .colors label { display: flex; align-items: center; gap: 6px; }
+  input[type=color] { width: 32px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+  .titem { border: 1px solid var(--line); border-left: 4px solid #999; border-radius: 6px; padding: 10px;
+    margin-bottom: 10px; background: #fafaf8; }
+  .titem[data-target="A"] { border-left-color: #2f6fde; }
+  .titem[data-target="B"] { border-left-color: #d0702a; }
+  .titem[data-target="both"] { border-left-color: #7a5bc4; }
+  .titem.miss { border-color: var(--warn); }
+  .titem-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .titem-head .num { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .titem-head select { margin: 0; flex: 1; }
+  .titem select { margin-top: 6px; }
+  .titem textarea { margin-top: 0; }
+  .titem button.del { width: auto; padding: 3px 9px; background: #fff; color: var(--muted);
+    border: 1px solid var(--line); font-size: 13px; }
+  .titem .opts { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 6px; }
+  .titem .opts select { margin: 0 0 0 auto; width: auto; }
+  .tgrid { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 8px; align-items: center;
+    font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .tgrid input { width: 100%; min-width: 0; }
+  button.small { padding: 6px; font-size: 13px; margin: 0 0 14px; }
+  button.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); margin-top: 8px; }
+  button { font: inherit; font-size: 14px; width: 100%; padding: 10px; border: none; border-radius: 6px;
+    background: var(--accent); color: #fff; cursor: pointer; }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .5; cursor: wait; }
+  #info { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.6; }
+  #info .warn { color: var(--warn); }
+  @media (max-width: 700px) {
+    body { flex-direction: column; }
+    #panel { width: 100%; border-right: none; border-bottom: 1px solid var(--line); padding: 16px; }
+    #view3d { height: 60vh; flex: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "manifold-3d": "https://cdn.jsdelivr.net/npm/manifold-3d@3.0.0/manifold.js",
+    "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js"
+} }
+</script>
+</head>
+<body>
+<div id="panel">
+  <h1>Zip-up Print Namecard</h1>
+  <!-- <p class="sub"></p> -->
+
+  <fieldset>
+    <legend>Size</legend>
+    <label>プリセット
+      <select id="preset">
+        <option value="91,55">日本 標準 (91 × 55)</option>
+        <option value="85.6,54">ISO / クレカ (85.6 × 54)</option>
+        <option value="88.9,50.8">US (88.9 × 50.8)</option>
+        <option value="custom">カスタム</option>
+      </select>
+    </label>
+    <div id="f-size"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>形状</legend>
+    <div id="f-shape"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>印字（1 層目を別の色に）</legend>
+    <div id="text-items"></div>
+    <button type="button" id="addText" class="secondary small">＋ 文字を追加</button>
+    <div id="f-text"></div>
+    <div class="colors">
+      <label><input type="color" id="baseColor"> ベース色</label>
+      <label><input type="color" id="textColor"> 文字色</label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend><input type="checkbox" id="zipOn" checked> ジッパー（Zip-up）</legend>
+    <div class="zip-body" id="zip-body">
+      <label>表示
+        <select id="view">
+          <option value="print">印刷配置（2 パーツを離して並べる）</option>
+          <option value="zipped">閉じた状態（かみ合わせ確認）</option>
+        </select>
+      </label>
+      <div id="f-zip"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>見る面</legend>
+    <select id="side">
+      <option value="back">表（印字面 = 印刷時の底面）</option>
+      <option value="top">裏（歯の面 = 印刷時の上面）</option>
+    </select>
+  </fieldset>
+
+  <button id="export3mf" disabled>3MF（2 色）をダウンロード</button>
+  <button id="export" class="secondary" disabled>STL（単色）をダウンロード</button>
+  <div id="info">読み込み中…</div>
+</div>
+<div id="view3d"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { DEFAULT_PARAMS, initZipper, buildModel, partCenterY } from './zipper.js';
+import { textToPolygons } from './text.js';
+import { make3MF } from './export3mf.js';
+
+// ---------------------------------------------------------------
+// パラメータ（生成ロジックとその既定値は zipper.js）
+// ---------------------------------------------------------------
+const params = {
+  ...DEFAULT_PARAMS, view: 'print', side: 'back',
+  // 印字の色（印字の項目は params.texts、下で作る）
+  baseColor: '#ffffff', textColor: '#1a1a1a',
+};
+
+const SLIDERS = {
+  'f-size': [
+    ['width', '幅', 30, 150, 0.1],
+    ['height', '高さ', 20, 120, 0.1],
+  ],
+  'f-shape': [
+    ['thickness', '板の厚み', 0.2, 5, 0.1],
+    ['radius', '角の丸み (R)', 0, 15, 0.5],
+  ],
+  'f-zip': [
+    ['toothH', '歯の高さ', 1, 8, 0.1],
+    ['toothL', '歯の長さ', 0.8, 5, 0.05],
+    ['toothGap', '歯のすき間', 0, 0.5, 0.01],
+    ['engage', 'かみ合い幅', 1.5, 8, 0.1],
+    ['ballR', 'ボール半径', 0.3, 3, 0.05],
+    ['ballP', 'ボール突出量', 0.1, 2, 0.05],
+    ['sockClr', 'ソケット余裕', 0, 0.4, 0.01],
+    ['endMargin', '端の余白', 0, 20, 0.5],
+    ['printGap', '印刷時の間隔', 2, 30, 0.5],
+  ],
+  'f-text': [
+    ['textDepth', '印字の厚み（積層ピッチ × 層数）', 0.04, 1, 0.02],
+  ],
+};
+
+await initZipper();
+
+// zipper.js のメッシュ {positions, indices} -> three.js のジオメトリ
+function toGeometry(mesh) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+  g.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+  const flat = g.toNonIndexed();
+  g.dispose();
+  flat.computeVertexNormals();
+  return flat;
+}
+
+// 印字の項目。target: 'A' | 'B' | 'both'。x, y は表から見た文字の中心（mm）
+let nextTextId = 1;
+const newText = (o = {}) => ({
+  id: nextTextId++, text: '', target: 'A', font: 'sans-serif', bold: true, align: 'center',
+  size: 8, x: 0, y: 0, lineHeight: 1.2, ...o,
+});
+params.texts = [newText({ text: 'ABC', target: 'A', y: Math.round(partCenterY(params, 'A') * 4) / 4 })];
+
+// 文字の輪郭は内容や位置が変わった項目だけ作り直す
+const textCache = new Map();
+const textOpts = t => ({ text: t.text, font: t.font, bold: t.bold, size: t.size,
+  x: t.x, y: t.y, lineHeight: t.lineHeight, align: t.align });
+
+async function generate(p) {
+  const texts = [], used = new Set();
+  for (const [i, t] of p.texts.entries()) {
+    const opts = textOpts(t), key = JSON.stringify(opts);
+    used.add(key);
+    if (!textCache.has(key)) textCache.set(key, await textToPolygons(opts));
+    texts.push({ polygons: textCache.get(key), target: t.target, label: t.text.split('\n')[0] || `#${i + 1}` });
+  }
+  for (const k of textCache.keys()) if (!used.has(k)) textCache.delete(k);
+  const r = buildModel(p, { texts });
+  return { ...r, parts: r.parts.map(pt => ({ ...pt, geometry: toGeometry(pt.mesh) })) };
+}
+
+// ---------------------------------------------------------------
+// ビューア
+// ---------------------------------------------------------------
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+const view = document.getElementById('view3d');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe6e6e2);
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
+camera.position.set(70, -130, 110);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x888880, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+sun.position.set(60, -80, 150);
+scene.add(sun);
+
+const grid = new THREE.GridHelper(200, 20, 0xc4c4be, 0xd6d6d1);
+grid.rotation.x = Math.PI / 2;
+scene.add(grid);
+
+// プレビューの色: 実際のフィラメント色。A / B は輪郭線の色で見分ける
+const EDGE = { card: 0x6b6b66, A: 0x2f6fde, B: 0xd0702a };
+let model = null, current = null;
+
+function placeGroup(result, layout) {
+  const g = new THREE.Group();
+  for (const part of result.parts) {
+    const color = part.material === 'text' ? params.textColor : params.baseColor;
+    const mesh = new THREE.Mesh(part.geometry,
+      new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.0 }));
+    mesh.position.y = layout === 'print' ? part.printY : part.zippedY;
+    mesh.name = part.body;
+    mesh.userData.material = part.material;
+    g.add(mesh);
+  }
+  return g;
+}
+
+async function rebuild() {
+  if (model) {
+    scene.remove(model);
+    model.traverse(o => { if (o.material) o.material.dispose(); if (o.isLineSegments) o.geometry.dispose(); });
+  }
+  const t0 = performance.now();
+  const next = await generate(params);
+  const ms = performance.now() - t0;
+  if (current) current.parts.forEach(pt => pt.geometry.dispose());
+  current = next;
+
+  model = placeGroup(current, params.view);
+  for (const m of model.children.slice()) {
+    if (m.userData.material === 'text') continue;
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30),
+      new THREE.LineBasicMaterial({ color: EDGE[m.name] }));
+    e.position.copy(m.position);
+    model.add(e);
+  }
+  // 「表」を見るときは名刺を裏返して表示（Y 軸まわりに 180°、グリッドの上に載せる）
+  if (params.side === 'back') {
+    const top = new THREE.Box3().setFromObject(model).max.z;
+    model.rotation.y = Math.PI;
+    model.position.z = top;
+  }
+  scene.add(model);
+
+  // 範囲外の印字項目に印を付ける
+  document.querySelectorAll('.titem').forEach((el, i) => {
+    const t = params.texts[i];
+    el.classList.toggle('miss', !!t && !!t.text.trim() && current.textHits[i] === false);
+  });
+
+  const v = current.volume / 1000;
+  const t = current.teeth;
+  const notes = [
+    ...(current.textVolume ? [`印字 ${(current.textVolume).toFixed(1)} mm³（文字色のフィラメント）`] : []),
+    ...(t ? [`歯 ${t.total} 個（A ${t.A} / B ${t.B}）、両端の歯の長さ ${t.endLen.toFixed(2)} mm`] : []),
+    ...current.warnings.map(w => `<span class="warn">⚠ ${w}</span>`),
+  ];
+  document.getElementById('info').innerHTML = [
+    `${params.width} × ${params.height} mm, 板厚 ${params.thickness} mm`,
+    `体積 約 ${v.toFixed(2)} cm³（PLA 約 ${(v * 1.24).toFixed(1)} g）`,
+    ...notes,
+    `<span style="opacity:.6">生成 ${ms.toFixed(0)} ms</span>`,
+  ].join('<br>');
+}
+
+// 生成は非同期（フォント読み込みがあるため）。連続した変更はまとめて 1 回にする
+let busy = false, dirty = false;
+async function scheduleRebuild() {
+  dirty = true;
+  if (busy) return;
+  busy = true;
+  try {
+    while (dirty) {
+      dirty = false;
+      await new Promise(r => setTimeout(r, 0));
+      await rebuild();
+    }
+  } catch (e) {
+    console.error(e);
+    document.getElementById('info').innerHTML = `<span class="warn">⚠ 生成に失敗しました: ${e.message}</span>`;
+  } finally {
+    busy = false;
+  }
+}
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+// ---------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------
+const setters = {};
+for (const [boxId, list] of Object.entries(SLIDERS)) {
+  const box = document.getElementById(boxId);
+  for (const [key, label, min, max, step, unit = 'mm'] of list) {
+    const el = document.createElement('label');
+    el.innerHTML = `${label}<div class="row"><input type="range" min="${min}" max="${max}" step="${step}">` +
+      `<input type="number" step="${step}"><span class="unit">${unit}</span></div>`;
+    box.appendChild(el);
+    const [rng, num] = el.querySelectorAll('input');
+    const set = val => {
+      val = parseFloat(val);
+      if (!Number.isFinite(val) || val < min) return;
+      params[key] = val; num.value = val; rng.value = val;
+      if (key === 'width' || key === 'height') syncPreset();
+      scheduleRebuild();
+    };
+    num.value = rng.value = params[key];
+    num.addEventListener('change', e => set(e.target.value));
+    rng.addEventListener('input', e => set(e.target.value));
+    setters[key] = set;
+  }
+}
+
+const presetSel = document.getElementById('preset');
+function syncPreset() {
+  const match = [...presetSel.options].find(o => o.value === `${params.width},${params.height}`);
+  presetSel.value = match ? match.value : 'custom';
+}
+presetSel.addEventListener('change', () => {
+  if (presetSel.value === 'custom') return;
+  const [w, h] = presetSel.value.split(',').map(Number);
+  setters.width(w); setters.height(h);
+});
+
+const zipOn = document.getElementById('zipOn');
+const zipBody = document.getElementById('zip-body');
+zipOn.addEventListener('change', () => {
+  params.zipOn = zipOn.checked;
+  zipBody.classList.toggle('off', !zipOn.checked);
+  scheduleRebuild();
+});
+document.getElementById('view').addEventListener('change', e => { params.view = e.target.value; scheduleRebuild(); });
+
+// 印字・表示の入力
+const bindInput = (id, key, ev = 'input', get = el => el.value) => {
+  const el = document.getElementById(id);
+  if (el.type === 'checkbox') el.checked = params[key]; else el.value = params[key];
+  el.addEventListener(ev, () => { params[key] = get(el); scheduleRebuild(); });
+};
+bindInput('baseColor', 'baseColor');
+bindInput('textColor', 'textColor');
+bindInput('side', 'side', 'change');
+
+// ---------------------------------------------------------------
+// 印字の項目リスト
+// ---------------------------------------------------------------
+const FONTS = [
+  ['sans-serif', 'ゴシック（標準）'],
+  ["'Yu Gothic', YuGothic, 'Hiragino Sans', sans-serif", '游ゴシック'],
+  ['Meiryo, sans-serif', 'メイリオ'],
+  ["'BIZ UDPGothic', sans-serif", 'BIZ UDP ゴシック'],
+  ['serif', '明朝（標準）'],
+  ["'Yu Mincho', YuMincho, 'Hiragino Mincho ProN', serif", '游明朝'],
+  ['Arial, Helvetica, sans-serif', 'Arial'],
+  ["'Times New Roman', Times, serif", 'Times New Roman'],
+  ["'Courier New', monospace", 'Courier New'],
+  ['Impact, sans-serif', 'Impact'],
+];
+const TARGETS = [['A', 'A（下半分）に印字'], ['B', 'B（上半分）に印字'], ['both', 'A と B の両方に印字']];
+const ALIGNS = [['left', '左揃え'], ['center', '中央揃え'], ['right', '右揃え']];
+const opt = list => list.map(([v, l]) => `<option value="${v.replace(/"/g, '&quot;')}">${l}</option>`).join('');
+const NUM_KEYS = { size: 1, lineHeight: 0.5, x: -Infinity, y: -Infinity }; // 値: 最小値
+
+const textBox = document.getElementById('text-items');
+function renderTextItems() {
+  textBox.innerHTML = '';
+  params.texts.forEach((t, i) => {
+    const el = document.createElement('div');
+    el.className = 'titem';
+    el.dataset.target = t.target;
+    el.innerHTML = `
+      <div class="titem-head"><span class="num">#${i + 1}</span>
+        <select data-k="target">${opt(TARGETS)}</select>
+        <button type="button" class="del" title="この文字を削除">×</button></div>
+      <textarea data-k="text" rows="2" placeholder="文字（改行で複数行）"></textarea>
+      <select data-k="font">${opt(FONTS)}</select>
+      <div class="opts"><input type="checkbox" data-k="bold"> 太字 <select data-k="align">${opt(ALIGNS)}</select></div>
+      <div class="tgrid">
+        <span>大きさ</span><input type="number" data-k="size" step="0.5">
+        <span>行間</span><input type="number" data-k="lineHeight" step="0.05">
+        <span>X</span><input type="number" data-k="x" step="0.5">
+        <span>Y</span><input type="number" data-k="y" step="0.5">
+      </div>`;
+    for (const input of el.querySelectorAll('[data-k]')) {
+      const k = input.dataset.k;
+      if (input.type === 'checkbox') input.checked = t[k]; else input.value = t[k];
+      if (k === 'target') input.disabled = !params.zipOn;
+      input.addEventListener(input.tagName === 'TEXTAREA' ? 'input' : 'change', () => {
+        if (input.type === 'checkbox') t[k] = input.checked;
+        else if (k in NUM_KEYS) {
+          const v = parseFloat(input.value);
+          if (!Number.isFinite(v) || v < NUM_KEYS[k]) { input.value = t[k]; return; }
+          t[k] = v;
+        } else t[k] = input.value;
+        if (k === 'target') {
+          el.dataset.target = t.target;
+          // A / B を選んだら、そのパーツの中央へ移動する（「両方」のときは位置を変えない）
+          if (t.target !== 'both') {
+            t.y = Math.round(partCenterY(params, t.target) * 4) / 4;
+            el.querySelector('[data-k="y"]').value = t.y;
+          }
+        }
+        scheduleRebuild();
+      });
+    }
+    el.querySelector('.del').addEventListener('click', () => {
+      params.texts = params.texts.filter(x => x !== t);
+      renderTextItems();
+      scheduleRebuild();
+    });
+    textBox.appendChild(el);
+  });
+}
+document.getElementById('addText').addEventListener('click', () => {
+  // 新しい項目は、まだ文字のないパーツを優先して置く
+  const used = new Set(params.texts.map(t => t.target));
+  const target = !params.zipOn ? 'A' : !used.has('A') ? 'A' : !used.has('B') ? 'B' : 'both';
+  const last = params.texts[params.texts.length - 1];
+  params.texts.push(newText({
+    ...(last ? { font: last.font, bold: last.bold } : {}),
+    text: 'TEXT', target,
+    y: target === 'both' ? 0 : Math.round(partCenterY(params, target) * 4) / 4,
+  }));
+  renderTextItems();
+  scheduleRebuild();
+  textBox.lastElementChild.querySelector('textarea').select();
+});
+zipOn.addEventListener('change', renderTextItems);
+renderTextItems();
+
+function download(data, name, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const baseName = () => `namecard_${params.width}x${params.height}x${params.thickness}mm${params.zipOn ? '_zip' : ''}`;
+
+// 3MF（2 色）: 印刷配置で、パーツごとに「ベース」「文字」を別パーツとして書き出す
+const export3mfBtn = document.getElementById('export3mf');
+export3mfBtn.addEventListener('click', () => {
+  const parts = current.parts.map(pt => ({ ...pt, offsetY: pt.printY }));
+  const data = make3MF(parts, { baseColor: params.baseColor, textColor: params.textColor, title: baseName() });
+  download(data, baseName() + '.3mf', 'model/3mf');
+});
+
+const exportBtn = document.getElementById('export');
+exportBtn.addEventListener('click', () => {
+  // 常に印刷配置で書き出す（閉じた状態だと歯どうしが 0.1 mm で接して印刷時に融着するため）
+  const g = placeGroup(current, 'print');
+  g.updateMatrixWorld(true);
+  const data = new STLExporter().parse(g, { binary: true });
+  g.children.forEach(m => m.material.dispose());
+  download(data, baseName() + '.stl', 'model/stl');
+});
+
+await scheduleRebuild();
+exportBtn.disabled = false;
+export3mfBtn.disabled = false;
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# 参照用サンプル（他者デザインのリミックスでライセンス不明のため公開しない）
+model/
+
+# Claude Code のローカル設定
+.claude/
+
+# 書き出したモデル
+*.stl
+*.3mf
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+.vscode/
